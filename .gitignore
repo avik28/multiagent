@@ -1,0 +1,17 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+backend/venv/
+
+# Environment variables
+backend/.env
+.env
+
+# Python build files
+*.egg-info/
+dist/
+build/

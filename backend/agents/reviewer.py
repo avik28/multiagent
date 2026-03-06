@@ -1,5 +1,4 @@
-import os
-import subprocess
+import os, subprocess, tempfile
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -9,6 +8,27 @@ client = OpenAI(
     api_key=os.getenv("OPENROUTER_API_KEY"),
     base_url="https://openrouter.ai/api/v1"
 )
+
+def run_code(code, inp):
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode="w") as f:
+            f.write(code)
+            path = f.name
+
+        p = subprocess.run(
+            ["python", path],
+            input=inp,
+            text=True,
+            capture_output=True,
+            timeout=5
+        )
+
+        return p.stdout.strip() if p.returncode == 0 else f"ERROR: {p.stderr.strip()}"
+
+    except subprocess.TimeoutExpired:
+        return "ERROR: Timeout"
+    except Exception as e:
+        return f"ERROR: {e}"
 
 
 def review_code(code: str, tests: list):
@@ -21,44 +41,12 @@ def review_code(code: str, tests: list):
 
     execution_log = []
 
-    for test in tests:
-
-        try:
-            process = subprocess.run(
-                [
-                    "docker",
-                    "run",
-                    "--rm",
-                    "-i",
-                    "--network=none",
-                    "--memory=128m",
-                    "--cpus=0.5",
-                    "code-runner"
-                ],
-                input=code + "\n" + test["input"],
-                text=True,
-                capture_output=True,
-                timeout=5
-            )
-
-            stdout = process.stdout.strip()
-            stderr = process.stderr.strip()
-
-            if process.returncode != 0:
-                actual_output = f"ERROR: {stderr}"
-            else:
-                actual_output = stdout
-
-        except subprocess.TimeoutExpired:
-            actual_output = "ERROR: Timeout"
-
-        except Exception as e:
-            actual_output = f"ERROR: {str(e)}"
-
+    for t in tests:
+        actual = run_code(code, t["input"])
         execution_log.append({
-            "input": test["input"],
-            "expected": str(test["expected"]).strip(),
-            "actual": actual_output
+            "input": t["input"],
+            "expected": str(t["expected"]).strip(),
+            "actual": actual
         })
 
     prompt = f"""
@@ -68,24 +56,19 @@ Execution Results:
 {execution_log}
 
 Rules:
-- Compare expected vs actual output carefully.
 - If ALL tests match → output exactly: PASS
-- If ANY test fails → output FAIL and briefly explain which tests failed.
-- Do not add unnecessary text.
+- If ANY test fails → output FAIL and briefly explain which tests failed
+- No extra text
 """
 
     try:
-        response = client.chat.completions.create(
+        r = client.chat.completions.create(
             model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}]
         )
 
-        content = response.choices[0].message.content
-
-        if not content:
-            return "FAIL: Reviewer returned empty response."
-
-        return content.strip()
+        out = r.choices[0].message.content
+        return out.strip() if out else "FAIL: Reviewer returned empty response."
 
     except Exception as e:
-        return f"FAIL: Reviewer crashed: {str(e)}"
+        return f"FAIL: Reviewer crashed: {e}"
