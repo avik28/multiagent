@@ -1,6 +1,5 @@
 import os
 import subprocess
-import tempfile
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -22,36 +21,48 @@ def review_code(code: str, tests: list):
 
     execution_log = []
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
-        f.write(code)
-        filename = f.name
-
     for test in tests:
 
         try:
             process = subprocess.run(
-                ["python", filename],
-                input=test["input"],
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-i",
+                    "--network=none",
+                    "--memory=128m",
+                    "--cpus=0.5",
+                    "code-runner"
+                ],
+                input=code + "\n" + test["input"],
                 text=True,
                 capture_output=True,
                 timeout=5
             )
 
-            actual_output = process.stdout.strip()
+            stdout = process.stdout.strip()
+            stderr = process.stderr.strip()
+
+            if process.returncode != 0:
+                actual_output = f"ERROR: {stderr}"
+            else:
+                actual_output = stdout
+
+        except subprocess.TimeoutExpired:
+            actual_output = "ERROR: Timeout"
 
         except Exception as e:
             actual_output = f"ERROR: {str(e)}"
 
         execution_log.append({
             "input": test["input"],
-            "expected": test["expected"],
+            "expected": str(test["expected"]).strip(),
             "actual": actual_output
         })
 
     prompt = f"""
 You are a strict code reviewer.
-
-Given execution results, determine whether the implementation is correct.
 
 Execution Results:
 {execution_log}
@@ -63,16 +74,18 @@ Rules:
 - Do not add unnecessary text.
 """
 
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "user", "content": prompt}
-        ]
-    )
+    try:
+        response = client.chat.completions.create(
+            model="openai/gpt-oss-120b",
+            messages=[{"role": "user", "content": prompt}]
+        )
 
-    content = response.choices[0].message.content
+        content = response.choices[0].message.content
 
-    if content is None:
-        return "FAIL: Reviewer returned empty response."
+        if not content:
+            return "FAIL: Reviewer returned empty response."
 
-    return content
+        return content.strip()
+
+    except Exception as e:
+        return f"FAIL: Reviewer crashed: {str(e)}"

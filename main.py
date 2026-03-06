@@ -1,11 +1,23 @@
 import json
-from autogen import UserProxyAgent
+from autogen import UserProxyAgent, GroupChat, GroupChatManager
 
 from agents.planner import planner
 from agents.test_generator import test_generator
 from agents.code_generator import coder
-from agents.reviewer import review_code
 from agents.explainer import explainer
+from agents.reviewer import review_code
+
+
+def reviewer_tool(code: str, tests: str):
+    """
+    Wrapper so agents can call the reviewer tool.
+    """
+    try:
+        parsed_tests = json.loads(tests)
+    except:
+        return "FAIL: Could not parse tests."
+
+    return review_code(code, parsed_tests)
 
 
 def main():
@@ -14,107 +26,62 @@ def main():
 
     user = UserProxyAgent(
         name="user",
-        human_input_mode="NEVER",
-        max_consecutive_auto_reply=1
+        human_input_mode="NEVER"
     )
 
-    max_attempts = 5
-    attempt = 1
+    # Tool agent that exposes review_code
+    reviewer_agent = UserProxyAgent(
+        name="reviewer",
+        human_input_mode="NEVER",
+        function_map={
+            "review_code": reviewer_tool
+        }
+    )
 
-    while attempt <= max_attempts:
+    agents = [
+        user,
+        planner,
+        test_generator,
+        coder,
+        reviewer_agent,
+        explainer
+    ]
 
-        print(f"\n========== ATTEMPT {attempt} ==========")
+    groupchat = GroupChat(
+        agents=agents,
+        messages=[],
+        max_round=20
+    )
 
-        # -------- Planner --------
-        print("\n--- Planner ---")
+    manager = GroupChatManager(
+        groupchat=groupchat,
+        llm_config=planner.llm_config
+    )
 
-        plan_chat = user.initiate_chat(
-            planner,
-            message=problem,
-            max_turns=1
-        )
+    user.initiate_chat(
+        manager,
+        message=f"""
+Solve the following programming problem collaboratively.
 
-        plan = plan_chat.summary
-        print(plan)
+Agents available:
+- planner → create optimal algorithm
+- test_generator → generate test cases
+- coder → write Python implementation
+- reviewer → run tests using review_code tool
+- explainer → explain final working code
 
-        # -------- Test Generator --------
-        print("\n--- Test Generator ---")
+Workflow guideline:
+1. planner creates the plan.
+2. test_generator generates tests.
+3. coder writes code.
+4. reviewer runs review_code(code, tests).
+5. If FAIL → coder fixes code using feedback.
+6. If PASS → explainer explains the solution and end.
 
-        test_chat = user.initiate_chat(
-            test_generator,
-            message=f"""
 Problem:
 {problem}
-
-Plan:
-{plan}
-""",
-            max_turns=1
-        )
-
-        tests_text = test_chat.summary
-        print(tests_text)
-
-        try:
-            tests = json.loads(tests_text)
-        except Exception:
-            print("Test parsing failed. Retrying...")
-            attempt += 1
-            continue
-
-        # -------- Code Generator --------
-        print("\n--- Code Generator ---")
-
-        code_chat = user.initiate_chat(
-            coder,
-            message=f"""
-Problem:
-{problem}
-
-Plan:
-{plan}
-""",
-            max_turns=1
-        )
-
-        code = code_chat.summary
-        print(code)
-
-        # -------- Reviewer --------
-        print("\n--- Reviewer ---")
-
-        review_result = review_code(code, tests)
-        print(review_result)
-
-        # -------- PASS condition --------
-        if "PASS" in review_result.upper():
-
-            print("\nSolution passed tests!")
-
-            print("\n--- Explainer ---")
-
-            explain_chat = user.initiate_chat(
-                explainer,
-                message=f"""
-Result:
-{review_result}
-
-Code:
-{code}
-""",
-                max_turns=1
-            )
-
-            explanation = explain_chat.summary
-            print(explanation)
-
-            return
-
-        else:
-            print("\nSolution failed. Retrying...\n")
-            attempt += 1
-
-    print("\n❌ Not working for now. Please try again later.")
+"""
+    )
 
 
 if __name__ == "__main__":
