@@ -1,74 +1,76 @@
-import os, subprocess, tempfile
-from dotenv import load_dotenv
+import subprocess, tempfile, os
 from openai import OpenAI
+from config.llm_config import llm_config
 
-load_dotenv()
-
-client = OpenAI(
-    api_key=os.getenv("OPENROUTER_API_KEY"),
-    base_url="https://openrouter.ai/api/v1"
-)
+cfg = llm_config["config_list"][0]
+client = OpenAI(api_key=cfg["api_key"], base_url=cfg["base_url"])
 
 def run_code(code, inp):
-    try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode="w") as f:
-            f.write(code)
-            path = f.name
+    code = code.replace("```python","").replace("```","")
 
+    f = tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode="w")
+    f.write(code); f.close()
+
+    try:
         p = subprocess.run(
-            ["python", path],
+            ["python", f.name],
             input=inp,
             text=True,
             capture_output=True,
             timeout=5
         )
 
-        return p.stdout.strip() if p.returncode == 0 else f"ERROR: {p.stderr.strip()}"
+        if p.returncode != 0:
+            out = f"ERROR: {p.stderr.strip()}"
+        else:
+            out = p.stdout.strip()
 
     except subprocess.TimeoutExpired:
-        return "ERROR: Timeout"
+        out = "ERROR: Timeout"
     except Exception as e:
-        return f"ERROR: {e}"
+        out = f"ERROR: {str(e)}"
+
+    os.remove(f.name)
+    return out
 
 
-def review_code(code: str, tests: list):
+def review_code(code, tests):
 
-    if not code:
-        return "FAIL: Code generator returned empty output."
-
-    if not tests:
-        return "FAIL: Test generator returned no tests."
-
-    execution_log = []
-
+    log=[]
     for t in tests:
         actual = run_code(code, t["input"])
-        execution_log.append({
+
+        entry = {
             "input": t["input"],
             "expected": str(t["expected"]).strip(),
             "actual": actual
-        })
+        }
 
-    prompt = f"""
+        log.append(entry)
+
+        # DEBUG OUTPUT
+        print("\nTEST CASE")
+        print("INPUT:", entry["input"])
+        print("EXPECTED:", entry["expected"])
+        print("ACTUAL:", entry["actual"])
+
+    r = client.chat.completions.create(
+        model=cfg["model"],
+        messages=[{
+            "role":"user",
+            "content":f"""
 You are a strict code reviewer.
 
 Execution Results:
-{execution_log}
+{log}
 
 Rules:
-- If ALL tests match → output exactly: PASS
-- If ANY test fails → output FAIL and briefly explain which tests failed
+- If ALL tests match output exactly: PASS
+- Otherwise output FAIL and briefly explain failures
 - No extra text
 """
+        }],
+        temperature=0
+    )
 
-    try:
-        r = client.chat.completions.create(
-            model="openai/gpt-oss-120b",
-            messages=[{"role": "user", "content": prompt}]
-        )
-
-        out = r.choices[0].message.content
-        return out.strip() if out else "FAIL: Reviewer returned empty response."
-
-    except Exception as e:
-        return f"FAIL: Reviewer crashed: {e}"
+    return r.choices[0].message.content.strip()

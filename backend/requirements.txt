@@ -5,3 +5,4 @@ pyautogen
 autogen
 openai
 'ag2[openai]'
+streamlit
