@@ -1,0 +1,16 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+llm_config = {
+    "config_list": [
+        {
+            "model": "openai/gpt-oss-120b",
+            "api_key": os.getenv("OPENROUTER_API_KEY"),
+            "base_url": "https://openrouter.ai/api/v1",
+            "price":[0, 0]
+        }
+    ],
+    "temperature": 0
+}
