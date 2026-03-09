@@ -14,19 +14,20 @@ def ask(agent, message):
     )
 
 
-st.set_page_config(page_title="Multi-Agent Code Generator")
+st.set_page_config(page_title="Multi-Agent Code Generator", layout="wide")
 
 st.title("Multi-Agent Code Generator")
 
-problem = st.text_area(
-    "Enter Problem Statement",
-    height=200
-)
+problem = st.text_area("Enter Problem Statement", height=200)
 
-col1, col2 = st.columns(2)
+col1, col2 = st.columns([1,1])
 
 run = col1.button("▶ Run Workflow")
 stop = col2.button("⏹ Stop Execution")
+
+
+# ---- SIDEBAR LOGS ----
+st.sidebar.title("Workflow Logs")
 
 
 if "stop" not in st.session_state:
@@ -44,68 +45,66 @@ if run:
 
     try:
 
-        # ---------------- PLANNER ----------------
-
-        print("\n--- PLANNER ---")
-
+        # -------- PLANNER --------
         plan = ask(planner, problem)
-        print(plan)
+
+        with st.sidebar.expander("Planner"):
+            st.code(plan)
 
         if st.session_state.stop:
             st.stop()
 
-        # ---------------- TEST GENERATOR ----------------
-
-        print("\n--- TEST GENERATOR ---")
-
+        # -------- TEST GENERATOR --------
         tests = ask(test_generator, f"{problem}\n\n{plan}")
-        print(tests)
+
+        with st.sidebar.expander("Test Generator"):
+            st.code(tests)
 
         tests_json = json.loads(tests)
 
         if st.session_state.stop:
             st.stop()
 
-        # ---------------- CODE GENERATION LOOP ----------------
-
+        # -------- CODE LOOP --------
         code = ""
+        iteration = 1
 
         while True:
 
             if st.session_state.stop:
                 st.stop()
 
-            print("\n--- CODE GENERATOR ---")
-
             code = ask(
                 coder,
                 f"{problem}\n\n{plan}\n\n{tests}\n\n{code}"
             )
 
-            print(code)
-
-            print("\n--- REVIEWER ---")
+            with st.sidebar.expander(f"Code Generator Iteration {iteration}"):
+                st.code(code)
 
             review = review_code(code, tests_json)
-            print(review)
+
+            with st.sidebar.expander(f"Reviewer Iteration {iteration}"):
+                st.code(review)
 
             if "PASS" in review:
                 break
 
             code = f"{code}\n\nFix using reviewer feedback:\n{review}"
+            iteration += 1
 
-        # ---------------- EXPLAINER ----------------
-
-        print("\n--- EXPLAINER ---")
-
+        # -------- EXPLAINER --------
         explanation = ask(
             explainer,
             f"{problem}\n\n{plan}\n\n{code}"
         )
 
-        print(explanation)
+        with st.sidebar.expander("Explainer Output"):
+            st.code(explanation)
 
-        # ---------------- STREAMLIT OUTPUT ----------------
+        # -------- MAIN OUTPUT --------
+
+        st.markdown("---")
 
         st.subheader("Final Code")
         st.code(code, language="python")
