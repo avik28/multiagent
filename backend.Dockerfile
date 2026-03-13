@@ -13,15 +13,18 @@ RUN apt-get update && apt-get install -y build-essential \
 # Copy requirements first (better caching)
 COPY backend/requirements.txt ./requirements.txt
 
-# Install dependencies
+# Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir ag2[openai]
 
 # Copy backend code
 COPY backend ./backend
 
-# Set working directory
+# Move into backend folder
 WORKDIR /app/backend
 
-# Run Streamlit
-CMD ["streamlit", "run", "main.py", "--server.address=0.0.0.0", "--server.port=8501"]
+# Expose FastAPI port
+EXPOSE 8000
+
+# Run FastAPI server
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

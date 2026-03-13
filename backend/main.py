@@ -1,5 +1,7 @@
-import streamlit as st
 import json
+from fastapi import FastAPI
+from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
 
 from agents.planner import planner
 from agents.test_generator import test_generator
@@ -8,109 +10,128 @@ from agents.explainer import explainer
 from agents.reviewer import review_code
 
 
+app = FastAPI()
+
+# ---------- CORS CONFIG ----------
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ---------- REQUEST MODEL ----------
+class ProblemRequest(BaseModel):
+    problem: str
+
+
+# ---------- LOGGER ----------
+def log(msg):
+    print(msg, flush=True)
+
+
+# ---------- AGENT CALL ----------
 def ask(agent, message):
     return agent.generate_reply(
         messages=[{"role": "user", "content": message}]
     )
 
 
-st.set_page_config(page_title="Multi-Agent Code Generator", layout="wide")
+# ---------- WORKFLOW ----------
+def run_workflow(problem):
 
-st.title("Multi-Agent Code Generator")
+    log("\n==============================")
+    log(" NEW REQUEST RECEIVED ")
+    log("==============================")
+    log(f"Problem:\n{problem}\n")
 
-problem = st.text_area("Enter Problem Statement", height=200)
+    # -------- PLANNER --------
+    log("Running PLANNER...")
+    plan = ask(planner, problem)
 
-col1, col2 = st.columns([1,1])
+    log("\n--- PLAN ---")
+    log(plan)
 
-run = col1.button("▶ Run Workflow")
-stop = col2.button("⏹ Stop Execution")
+    # -------- TEST GENERATOR --------
+    log("\nRunning TEST GENERATOR...")
+    tests = ask(test_generator, f"{problem}\n\n{plan}")
 
-
-# ---- SIDEBAR LOGS ----
-st.sidebar.title("Workflow Logs")
-
-
-if "stop" not in st.session_state:
-    st.session_state.stop = False
-
-
-if stop:
-    st.session_state.stop = True
-    st.warning("Execution stopped")
-
-
-if run:
-
-    st.session_state.stop = False
+    log("\n--- GENERATED TESTS ---")
+    log(tests)
 
     try:
-
-        # -------- PLANNER --------
-        plan = ask(planner, problem)
-
-        with st.sidebar.expander("Planner"):
-            st.code(plan)
-
-        if st.session_state.stop:
-            st.stop()
-
-        # -------- TEST GENERATOR --------
-        tests = ask(test_generator, f"{problem}\n\n{plan}")
-
-        with st.sidebar.expander("Test Generator"):
-            st.code(tests)
-
         tests_json = json.loads(tests)
+    except Exception:
+        log("Test generator did not return valid JSON.")
+        raise ValueError("Test generator output must be valid JSON")
 
-        if st.session_state.stop:
-            st.stop()
+    # -------- CODE LOOP --------
+    code = ""
+    iteration = 1
 
-        # -------- CODE LOOP --------
-        code = ""
-        iteration = 1
+    while True:
 
-        while True:
+        log(f"\nRunning CODE GENERATOR (Iteration {iteration})")
 
-            if st.session_state.stop:
-                st.stop()
-
-            code = ask(
-                coder,
-                f"{problem}\n\n{plan}\n\n{tests}\n\n{code}"
-            )
-
-            with st.sidebar.expander(f"Code Generator Iteration {iteration}"):
-                st.code(code)
-
-            review = review_code(code, tests_json)
-
-            with st.sidebar.expander(f"Reviewer Iteration {iteration}"):
-                st.code(review)
-
-            if "PASS" in review:
-                break
-
-            code = f"{code}\n\nFix using reviewer feedback:\n{review}"
-            iteration += 1
-
-        # -------- EXPLAINER --------
-        explanation = ask(
-            explainer,
-            f"{problem}\n\n{plan}\n\n{code}"
+        code = ask(
+            coder,
+            f"{problem}\n\n{plan}\n\n{tests}\n\n{code}"
         )
 
-        with st.sidebar.expander("Explainer Output"):
-            st.code(explanation)
+        log("\n--- GENERATED CODE ---")
+        log(code)
 
-        # -------- MAIN OUTPUT --------
+        log("\nRunning REVIEWER...")
+        review = review_code(code, tests_json)
 
-        st.markdown("---")
+        log("\n--- REVIEW RESULT ---")
+        log(review)
 
-        st.subheader("Final Code")
-        st.code(code, language="python")
+        if "PASS" in review:
+            log("\nCode PASSED all tests")
+            break
 
-        st.subheader("Explanation")
-        st.markdown(explanation)
+        log("\nCode FAILED — applying reviewer feedback\n")
 
-    except Exception as e:
-        st.error(str(e))
+        code = f"{code}\n\nFix using reviewer feedback:\n{review}"
+        iteration += 1
+
+    # -------- EXPLAINER --------
+    log("\nRunning EXPLAINER...")
+    explanation = ask(
+        explainer,
+        f"{problem}\n\n{plan}\n\n{code}"
+    )
+
+    log("\n--- EXPLANATION ---")
+    log(explanation)
+
+    log("\nWORKFLOW COMPLETE\n")
+
+    return {
+        "plan": plan,
+        "tests": tests,
+        "code": code,
+        "explanation": explanation
+    }
+
+
+# ---------- API ROUTES ----------
+
+@app.get("/")
+def root():
+    return {"message": "Multi-Agent Code Generator API Running"}
+
+
+@app.post("/generate")
+def generate_solution(req: ProblemRequest):
+
+    log("\nAPI CALL RECEIVED -> /generate")
+
+    result = run_workflow(req.problem)
+
+    log("\nSending response back to client\n")
+
+    return result

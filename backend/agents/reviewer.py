@@ -13,7 +13,7 @@ def run_code(code, inp):
 
     try:
         p = subprocess.run(
-            ["python", f.name],
+            ["python3", f.name],
             input=inp,
             text=True,
             capture_output=True,
@@ -74,3 +74,19 @@ Rules:
     )
 
     return r.choices[0].message.content.strip()
+if __name__ == "__main__":
+
+    sample_code = """
+n = int(input())
+print(n * 2)
+"""
+
+    sample_tests = [
+        {"input": "3", "expected": "6"},
+        {"input": "10", "expected": "20"}
+    ]
+
+    result = review_code(sample_code, sample_tests)
+
+    print("\nFINAL REVIEW RESULT:")
+    print(result)

@@ -5,3 +5,6 @@ pyautogen
 autogen
 openai
 streamlit
+fastapi
+uvicorn
+pydantic
