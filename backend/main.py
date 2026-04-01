@@ -8,6 +8,8 @@ from agents.test_generator import test_generator
 from agents.code_generator import coder
 from agents.explainer import explainer
 from agents.reviewer import review_code
+# 🔥 NEW: vector DB
+from vector_store import find_similar, store
 
 
 app = FastAPI()
@@ -25,6 +27,7 @@ app.add_middleware(
 # ---------- REQUEST MODEL ----------
 class ProblemRequest(BaseModel):
     problem: str
+    language: str
 
 
 # ---------- LOGGER ----------
@@ -40,12 +43,34 @@ def ask(agent, message):
 
 
 # ---------- WORKFLOW ----------
-def run_workflow(problem):
+def run_workflow(problem, language):
+
+    language = language.lower().strip()
+    problem = problem.strip().lower()
 
     log("\n==============================")
     log(" NEW REQUEST RECEIVED ")
     log("==============================")
-    log(f"Problem:\n{problem}\n")
+    log(f"Problem:\n{problem}")
+    log(f"Language: {language}\n")
+
+    # 🔥 -------- VECTOR DB CHECK --------
+    log("Checking vector DB for similar problems...")
+
+    existing = find_similar(problem)
+
+    if existing and existing["score"] > 0.8:
+        log(f"🔥 CACHE HIT (score={existing['score']}) — skipping agents")
+
+        return {
+            "plan": existing["meta"]["plan"],
+            "tests": existing["meta"]["tests"],
+            "code": existing["meta"]["code"],
+            "explanation": existing["meta"]["explanation"],
+            "cached": True
+        }
+
+    log("No similar problem found. Running full workflow...\n")
 
     # -------- PLANNER --------
     log("Running PLANNER...")
@@ -77,14 +102,32 @@ def run_workflow(problem):
 
         code = ask(
             coder,
-            f"{problem}\n\n{plan}\n\n{tests}\n\n{code}"
+            f"""
+Solve the problem using {language}.
+
+Problem:
+{problem}
+
+Plan:
+{plan}
+
+Test Cases:
+{tests}
+
+Previous Code (if any):
+{code}
+
+IMPORTANT:
+- Output ONLY code
+- No explanations
+"""
         )
 
         log("\n--- GENERATED CODE ---")
         log(code)
 
         log("\nRunning REVIEWER...")
-        review = review_code(code, tests_json)
+        review = review_code(code, tests_json, lang=language)
 
         log("\n--- REVIEW RESULT ---")
         log(review)
@@ -95,14 +138,27 @@ def run_workflow(problem):
 
         log("\nCode FAILED — applying reviewer feedback\n")
 
-        code = f"{code}\n\nFix using reviewer feedback:\n{review}"
+        code = f"{code}\n\nFix using this feedback:\n{review}"
         iteration += 1
+
+        # Safety break
+        if iteration > 5:
+            log("Max iterations reached. Stopping.")
+            break
 
     # -------- EXPLAINER --------
     log("\nRunning EXPLAINER...")
     explanation = ask(
         explainer,
-        f"{problem}\n\n{plan}\n\n{code}"
+        f"""
+Explain this solution clearly.
+
+Problem:
+{problem}
+
+Code:
+{code}
+"""
     )
 
     log("\n--- EXPLANATION ---")
@@ -110,11 +166,19 @@ def run_workflow(problem):
 
     log("\nWORKFLOW COMPLETE\n")
 
+    # 🔥 -------- STORE IN VECTOR DB --------
+    try:
+        store(problem, plan, tests, code, explanation)
+        log("Stored result in vector DB ✅")
+    except Exception as e:
+        log(f"Vector DB store failed: {str(e)}")
+
     return {
         "plan": plan,
         "tests": tests,
         "code": code,
-        "explanation": explanation
+        "explanation": explanation,
+        "cached": False
     }
 
 
@@ -130,7 +194,7 @@ def generate_solution(req: ProblemRequest):
 
     log("\nAPI CALL RECEIVED -> /generate")
 
-    result = run_workflow(req.problem)
+    result = run_workflow(req.problem, req.language)
 
     log("\nSending response back to client\n")
 

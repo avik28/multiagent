@@ -7,12 +7,16 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y build-essential \
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    default-jdk \
+    mono-mcs \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first (better caching)
 COPY backend/requirements.txt ./requirements.txt
-
+RUN pip install --no-cache-dir chromadb
+RUN pip install rapidfuzz
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir ag2[openai]
@@ -20,11 +24,8 @@ RUN pip install --no-cache-dir ag2[openai]
 # Copy backend code
 COPY backend ./backend
 
-# Move into backend folder
 WORKDIR /app/backend
 
-# Expose FastAPI port
 EXPOSE 8000
 
-# Run FastAPI server
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,19 +1,92 @@
-import subprocess, tempfile, os
+import subprocess, os, uuid
 from openai import OpenAI
 from config.llm_config import llm_config
 
 cfg = llm_config["config_list"][0]
 client = OpenAI(api_key=cfg["api_key"], base_url=cfg["base_url"])
 
-def run_code(code, inp):
-    code = code.replace("```python","").replace("```","")
 
-    f = tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode="w")
-    f.write(code); f.close()
+def run_code(code, inp, lang="python"):
+    code = code.strip()
+
+    # Remove markdown wrappers
+    code = code.replace("```python", "").replace("```java", "") \
+               .replace("```cpp", "").replace("```csharp", "") \
+               .replace("```", "")
+
+    unique_id = str(uuid.uuid4())
 
     try:
+        if lang == "python":
+            filename = f"{unique_id}.py"
+            with open(filename, "w") as f:
+                f.write(code)
+
+            cmd = ["python3", filename]
+
+        elif lang == "cpp":
+            filename = f"{unique_id}.cpp"
+            exe_file = f"{unique_id}.out"
+
+            with open(filename, "w") as f:
+                f.write(code)
+
+            compile_proc = subprocess.run(
+                ["g++", filename, "-o", exe_file],
+                capture_output=True,
+                text=True
+            )
+
+            if compile_proc.returncode != 0:
+                return f"ERROR: {compile_proc.stderr.strip()}"
+
+            cmd = [f"./{exe_file}"]
+
+        elif lang == "java":
+            classname = f"Main{unique_id.replace('-', '')[:8]}"
+            filename = f"{classname}.java"
+
+            # Replace ONLY if Main exists
+            if "class Main" in code:
+                code = code.replace("class Main", f"class {classname}")
+
+            with open(filename, "w") as f:
+                f.write(code)
+
+            compile_proc = subprocess.run(
+                ["javac", filename],
+                capture_output=True,
+                text=True
+            )
+
+            if compile_proc.returncode != 0:
+                return f"ERROR: {compile_proc.stderr.strip()}"
+
+            cmd = ["java", classname]
+
+        elif lang == "csharp":
+            filename = f"{unique_id}.cs"
+            exe_file = f"{unique_id}.exe"
+
+            with open(filename, "w") as f:
+                f.write(code)
+
+            compile_proc = subprocess.run(
+                ["mcs", filename, "-out:" + exe_file],
+                capture_output=True,
+                text=True
+            )
+
+            if compile_proc.returncode != 0:
+                return f"ERROR: {compile_proc.stderr.strip()}"
+
+            cmd = ["mono", exe_file]
+
+        else:
+            return "ERROR: Unsupported language"
+
         p = subprocess.run(
-            ["python3", f.name],
+            cmd,
             input=inp,
             text=True,
             capture_output=True,
@@ -30,15 +103,23 @@ def run_code(code, inp):
     except Exception as e:
         out = f"ERROR: {str(e)}"
 
-    os.remove(f.name)
+    finally:
+        # Cleanup only related files
+        for f in os.listdir():
+            if unique_id in f or f.endswith(".class"):
+                try:
+                    os.remove(f)
+                except:
+                    pass
+
     return out
 
 
-def review_code(code, tests):
+def review_code(code, tests, lang="python"):
+    log = []
 
-    log=[]
     for t in tests:
-        actual = run_code(code, t["input"])
+        actual = run_code(code, t["input"], lang)
 
         entry = {
             "input": t["input"],
@@ -48,7 +129,6 @@ def review_code(code, tests):
 
         log.append(entry)
 
-        # DEBUG OUTPUT
         print("\nTEST CASE")
         print("INPUT:", entry["input"])
         print("EXPECTED:", entry["expected"])
@@ -57,8 +137,8 @@ def review_code(code, tests):
     r = client.chat.completions.create(
         model=cfg["model"],
         messages=[{
-            "role":"user",
-            "content":f"""
+            "role": "user",
+            "content": f"""
 You are a strict code reviewer.
 
 Execution Results:
@@ -74,19 +154,3 @@ Rules:
     )
 
     return r.choices[0].message.content.strip()
-if __name__ == "__main__":
-
-    sample_code = """
-n = int(input())
-print(n * 2)
-"""
-
-    sample_tests = [
-        {"input": "3", "expected": "6"},
-        {"input": "10", "expected": "20"}
-    ]
-
-    result = review_code(sample_code, sample_tests)
-
-    print("\nFINAL REVIEW RESULT:")
-    print(result)

@@ -4,12 +4,13 @@ import ReactMarkdown from "react-markdown";
 function App() {
 
   const [problem, setProblem] = useState("");
+  const [language, setLanguage] = useState("python");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const generate = async () => {
 
-    if (!problem) {
+    if (!problem.trim()) {
       alert("Enter a problem statement");
       return;
     }
@@ -25,7 +26,8 @@ function App() {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          problem: problem
+          problem: problem,
+          language: language   // 🔥 NEW
         })
       });
 
@@ -46,43 +48,75 @@ function App() {
         maxWidth: "900px",
         margin: "0 auto",
         padding: "40px",
-        fontFamily: "Arial",
-        textAlign: "left"
+        fontFamily: "Inter, Arial",
+        lineHeight: "1.6"
       }}
     >
 
-      <h1 style={{ textAlign: "center" }}>
+      <h1 style={{ textAlign: "center", marginBottom: "30px" }}>
         Multi-Agent Code Generator
       </h1>
 
-      <textarea
-        placeholder="Enter problem statement..."
-        value={problem}
-        onChange={(e) => setProblem(e.target.value)}
-        style={{
-          width: "100%",
-          height: "150px",
-          padding: "12px",
-          fontSize: "16px",
-          borderRadius: "6px",
-          border: "1px solid #444"
-        }}
-      />
+      {/* -------- INPUT SECTION -------- */}
+      <div style={{ marginBottom: "20px" }}>
 
-      <div style={{ textAlign: "center", marginTop: "20px" }}>
-        <button
-          onClick={generate}
+        <textarea
+          placeholder="Enter problem statement..."
+          value={problem}
+          onChange={(e) => setProblem(e.target.value)}
           style={{
-            padding: "10px 24px",
-            fontSize: "16px",
-            cursor: "pointer",
-            borderRadius: "6px"
+            width: "100%",
+            height: "150px",
+            padding: "14px",
+            fontSize: "15px",
+            borderRadius: "8px",
+            border: "1px solid #ccc",
+            resize: "vertical",
+            outline: "none"
           }}
-        >
-          {loading ? "Running Agents..." : "Generate"}
-        </button>
+        />
+
+        {/* Language Selector */}
+        <div style={{ marginTop: "15px", display: "flex", gap: "10px", alignItems: "center" }}>
+          <label style={{ fontWeight: "500" }}>Language:</label>
+
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            style={{
+              padding: "8px 12px",
+              borderRadius: "6px",
+              border: "1px solid #ccc",
+              cursor: "pointer"
+            }}
+          >
+            <option value="python">Python</option>
+            <option value="cpp">C++</option>
+            <option value="java">Java</option>
+            <option value="csharp">C#</option>
+          </select>
+        </div>
+
+        <div style={{ textAlign: "center", marginTop: "20px" }}>
+          <button
+            onClick={generate}
+            style={{
+              padding: "10px 26px",
+              fontSize: "15px",
+              cursor: "pointer",
+              borderRadius: "8px",
+              border: "none",
+              background: "#111",
+              color: "#fff"
+            }}
+          >
+            {loading ? "Running Agents..." : "Generate"}
+          </button>
+        </div>
+
       </div>
 
+      {/* -------- OUTPUT SECTION -------- */}
       {result && (
         <div style={{ marginTop: "40px" }}>
 
@@ -96,8 +130,9 @@ function App() {
             <pre
               style={{
                 background: "#111",
-                padding: "15px",
-                borderRadius: "6px",
+                color: "#0f0",
+                padding: "16px",
+                borderRadius: "8px",
                 overflowX: "auto"
               }}
             >
@@ -110,8 +145,9 @@ function App() {
             <pre
               style={{
                 background: "#111",
-                padding: "15px",
-                borderRadius: "6px",
+                color: "#fff",
+                padding: "16px",
+                borderRadius: "8px",
                 overflowX: "auto"
               }}
             >
