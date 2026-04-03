@@ -19,16 +19,12 @@ function App() {
     setResult(null);
 
     try {
-
       const res = await fetch("http://localhost:8000/generate", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          problem: problem,
-          language: language   // 🔥 NEW
-        })
+        body: JSON.stringify({ problem, language })
       });
 
       const data = await res.json();
@@ -43,22 +39,21 @@ function App() {
   };
 
   return (
-    <div
-      style={{
-        maxWidth: "900px",
-        margin: "0 auto",
-        padding: "40px",
-        fontFamily: "Inter, Arial",
-        lineHeight: "1.6"
-      }}
-    >
+    <div style={{
+      width: "100%",
+      padding: "30px 60px",
+      display: "block",
+      textAlign: "left"
+    }}>
 
-      <h1 style={{ textAlign: "center", marginBottom: "30px" }}>
-        Multi-Agent Code Generator
-      </h1>
+      <div style={{ width: "100%", textAlign: "left" }}>
+        <h1 style={{ textAlign: "left" }}>
+          Multi-Agent Code Generator
+        </h1>
+      </div>
 
-      {/* -------- INPUT SECTION -------- */}
-      <div style={{ marginBottom: "20px" }}>
+      {/* INPUT */}
+      <div style={{ marginBottom: "25px", textAlign: "left" }}>
 
         <textarea
           placeholder="Enter problem statement..."
@@ -66,29 +61,25 @@ function App() {
           onChange={(e) => setProblem(e.target.value)}
           style={{
             width: "100%",
-            height: "150px",
+            height: "160px",
             padding: "14px",
-            fontSize: "15px",
-            borderRadius: "8px",
+            borderRadius: "10px",
             border: "1px solid #ccc",
-            resize: "vertical",
-            outline: "none"
+            textAlign: "left"
           }}
         />
 
-        {/* Language Selector */}
-        <div style={{ marginTop: "15px", display: "flex", gap: "10px", alignItems: "center" }}>
-          <label style={{ fontWeight: "500" }}>Language:</label>
+        <div style={{
+          marginTop: "15px",
+          display: "flex",
+          gap: "10px",
+          alignItems: "center"
+        }}>
+          <label>Language:</label>
 
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            style={{
-              padding: "8px 12px",
-              borderRadius: "6px",
-              border: "1px solid #ccc",
-              cursor: "pointer"
-            }}
           >
             <option value="python">Python</option>
             <option value="cpp">C++</option>
@@ -97,73 +88,75 @@ function App() {
           </select>
         </div>
 
-        <div style={{ textAlign: "center", marginTop: "20px" }}>
-          <button
-            onClick={generate}
-            style={{
-              padding: "10px 26px",
-              fontSize: "15px",
-              cursor: "pointer",
-              borderRadius: "8px",
-              border: "none",
-              background: "#111",
-              color: "#fff"
-            }}
-          >
-            {loading ? "Running Agents..." : "Generate"}
-          </button>
-        </div>
-
+        <button onClick={generate} style={{ marginTop: "20px" }}>
+          {loading ? "Running..." : "Generate"}
+        </button>
       </div>
 
-      {/* -------- OUTPUT SECTION -------- */}
+      {/* OUTPUT */}
       {result && (
-        <div style={{ marginTop: "40px" }}>
+        <div style={{ textAlign: "left" }}>
 
-          <section style={{ marginBottom: "30px" }}>
-            <h2>Plan</h2>
-            <ReactMarkdown>{result.plan}</ReactMarkdown>
-          </section>
+          <Section title="Plan">
+            <Markdown text={result.plan} />
+          </Section>
 
-          <section style={{ marginBottom: "30px" }}>
-            <h2>Tests</h2>
-            <pre
-              style={{
-                background: "#111",
-                color: "#0f0",
-                padding: "16px",
-                borderRadius: "8px",
-                overflowX: "auto"
-              }}
-            >
+          <Section title="Tests">
+            <pre style={{ textAlign: "left" }}>
               {result.tests}
             </pre>
-          </section>
+          </Section>
 
-          <section style={{ marginBottom: "30px" }}>
-            <h2>Code</h2>
-            <pre
-              style={{
-                background: "#111",
-                color: "#fff",
-                padding: "16px",
-                borderRadius: "8px",
-                overflowX: "auto"
-              }}
-            >
-              {result.code}
+          <Section title="Code">
+            <pre style={{ textAlign: "left" }}>
+              <code>{result.code}</code>
             </pre>
-          </section>
+          </Section>
 
-          <section>
-            <h2>Explanation</h2>
-            <ReactMarkdown>{result.explanation}</ReactMarkdown>
-          </section>
+          <Section title="Explanation">
+            <Markdown text={result.explanation} />
+          </Section>
 
         </div>
       )}
-
     </div>
+  );
+}
+
+/* ---------- SECTION ---------- */
+
+function Section({ title, children }) {
+  return (
+    <div style={{
+      marginBottom: "30px",
+      textAlign: "left"
+    }}>
+      <h2 style={{ textAlign: "left" }}>{title}</h2>
+      <div style={{ textAlign: "left" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- MARKDOWN (FORCED LEFT) ---------- */
+
+function Markdown({ text }) {
+  return (
+    <ReactMarkdown
+      components={{
+        p: (props) => <p style={{ textAlign: "left" }} {...props} />,
+        h1: (props) => <h1 style={{ textAlign: "left" }} {...props} />,
+        h2: (props) => <h2 style={{ textAlign: "left" }} {...props} />,
+        h3: (props) => <h3 style={{ textAlign: "left" }} {...props} />,
+        li: (props) => <li style={{ textAlign: "left" }} {...props} />,
+        ul: (props) => <ul style={{ textAlign: "left" }} {...props} />,
+        pre: (props) => <pre style={{ textAlign: "left" }} {...props} />,
+        code: (props) => <code style={{ textAlign: "left" }} {...props} />
+      }}
+    >
+      {text}
+    </ReactMarkdown>
   );
 }
 

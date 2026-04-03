@@ -15,10 +15,10 @@ RUN apt-get update && apt-get install -y \
 
 # Copy requirements first (better caching)
 COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir chromadb
-RUN pip install rapidfuzz
+RUN pip install --no-cache-dir chromadb onnxruntime
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir rapidfuzz
 RUN pip install --no-cache-dir ag2[openai]
 
 # Copy backend code
